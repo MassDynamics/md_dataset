@@ -13,11 +13,6 @@
 # the image at all, so the vulnerable code is absent. The real site-packages
 # setuptools is pinned >= 78.1.1 in base.Dockerfile and py.Dockerfile, which is what
 # guards against an actual vulnerable install.
-#
-# GHSA-6v7p-g79w-8964 is an out-of-bounds read in msgpack 1.1.2 on Unpacker reuse.
-# pip reaches it through cachecontrol when deserialising its own HTTP cache, so
-# triggering it needs an already-corrupted local pip cache. Fixed in msgpack 1.2.1,
-# pending a pip re-vendor.
-# remove_after: 2026_12_01
+# Still vendored as setuptools 70.3.0 in pip 26.3 (checked 2026-12-03).
+# remove_after: 2027_03_01
 CVE-2025-47273
-GHSA-6v7p-g79w-8964
