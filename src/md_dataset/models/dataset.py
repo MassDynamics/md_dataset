@@ -34,6 +34,7 @@ class DatasetType(Enum):
     CAMERA_PR = "CAMERA_PR"
     MIXOMICS_DIABLO = "MIXOMICS_DIABLO"
     DIMENSIONALITY_REDUCTION = "DIMENSIONALITY_REDUCTION"
+    CLUSTERING = "CLUSTERING"
 
 class InputParams(ConditionalRequiredMixin, MdDatasetBaseModel):
   pass
@@ -1421,4 +1422,98 @@ class DimensionalityReductionDataset(Dataset):
         return self._dump_cache
 
     def _path(self, table_type: DimensionalityReductionTableType) -> str:
+        return f"job_runs/{self.run_id}/{table_type.value}.parquet"
+
+
+class ClusteringTableType(Enum):
+    ASSIGNMENTS = "assignments"
+    CLUSTER_SUMMARY = "cluster_summary"
+    K_SELECTION = "k_selection"
+    METADATA_ASSOCIATION = "metadata_association"
+    SPATIAL_COHERENCE = "spatial_coherence"
+    RUNTIME_METADATA = "runtime_metadata"
+
+
+class ClusteringDataset(Dataset):
+    """A clustering dataset (hierarchical, k-means, BANKSY spatial).
+
+    The same table names are used for every method and for both axes. Each run has one
+    axis: "sample" (points are samples) or "feature" (points are entities). Point rows carry an
+    `axis` column; sample rows fill `replicate`, feature rows fill `GroupId` / `GroupLabel`.
+
+    Attributes:
+    ----------
+    assignments : PandasDataFrame
+        Cluster, silhouette and confidence per point. Required.
+        Columns: axis, replicate, GroupId, GroupLabel, cluster, silhouette, confidence.
+    cluster_summary : PandasDataFrame
+        Size and mean quality per cluster. Required.
+        Columns: cluster, n_items, mean_silhouette, mean_confidence, pct_items.
+    k_selection : PandasDataFrame
+        Mean silhouette for each number of clusters (or resolution) tried. Required.
+        Columns: method, k, resolution, mean_silhouette, chosen.
+    runtime_metadata : PandasDataFrame
+        Method, axis, parameters, package version, filtering counts. Required.
+        Long format: key, value.
+    metadata_association : PandasDataFrame
+        Clusters vs each chosen sample metadata column. Optional — sample axis only.
+        Columns: metadata_column, metadata_type, n, n_levels, ARI, Cramers_V, Eta_Squared,
+        p_value, technical, flag.
+    spatial_coherence : PandasDataFrame
+        Share of tissue neighbours in the same cluster, per cluster. Optional — when X/Y are given.
+        Columns: cluster, n_items, spatial_coherence.
+    """
+    assignments: pd.DataFrame
+    cluster_summary: pd.DataFrame
+    k_selection: pd.DataFrame
+    runtime_metadata: pd.DataFrame
+    metadata_association: pd.DataFrame = None
+    spatial_coherence: pd.DataFrame = None
+    _dump_cache: dict = PrivateAttr(default=None)
+
+    class Config:
+        arbitrary_types_allowed = True
+
+    @model_validator(mode="before")
+    def validate_dataframes(cls, values: dict) -> dict:
+        for field_name in ("assignments", "cluster_summary", "k_selection", "runtime_metadata"):
+            value = values.get(field_name)
+            if value is None:
+                msg = f"The field '{field_name}' must be set and cannot be None."
+                raise ValueError(msg)
+            if not isinstance(value, pd.DataFrame):
+                msg = f"The field '{field_name}' must be a pandas DataFrame, but got {type(value).__name__}."
+                raise TypeError(msg)
+
+        for optional in ("metadata_association", "spatial_coherence"):
+            value = values.get(optional)
+            if value is not None and not isinstance(value, pd.DataFrame):
+                msg = f"The field '{optional}' must be a pandas DataFrame if provided, but \
+                        got {type(value).__name__}."
+                raise TypeError(msg)
+        return values
+
+    def _present(self) -> list[ClusteringTableType]:
+        """Table types to persist, in a fixed order; optional ones only when supplied."""
+        return [
+            table_type for table_type in ClusteringTableType
+            if getattr(self, table_type.value) is not None
+        ]
+
+    def tables(self) -> list[tuple[str, pd.DataFrame]]:
+        return [(self._path(t), getattr(self, t.value)) for t in self._present()]
+
+    def dump(self) -> dict:
+        if self._dump_cache is None:
+            self._dump_cache = {
+                "type": self.dataset_type,
+                "run_id": self.run_id,
+                "tables": [
+                    {"id": str(uuid.uuid4()), "name": t.value, "path": self._path(t)}
+                    for t in self._present()
+                ],
+            }
+        return self._dump_cache
+
+    def _path(self, table_type: ClusteringTableType) -> str:
         return f"job_runs/{self.run_id}/{table_type.value}.parquet"
