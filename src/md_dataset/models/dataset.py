@@ -1252,13 +1252,18 @@ class MixOmicsDiabloDataset(Dataset):
         Sample score per dataset and component, plus "weighted_average" rows across datasets.
         Long format: view, dataset_id, entity, replicate, component, score, group.
     component_loadings : PandasDataFrame
-        Every feature x component: loading, correlation with its dataset's component, whether it
-        was selected, and the training center and scale used for the feature.
-        Long format: view, dataset_id, entity, GroupId, GroupLabel, component, loading,
-        correlation, selected, center, scale.
+        Feature x component, for the features selected on at least one component: loading,
+        correlation with its dataset's component, whether it was selected, and the training
+        center and scale used for the feature. EntityId is the feature's identifier from the
+        dataset metadata; entity_view_key is "<view>_component<k>" where the feature is selected
+        on that component, empty otherwise.
+        Long format: view, dataset_id, entity, GroupId, EntityId, component, entity_view_key,
+        loading, correlation, selected, center, scale.
     loadings_contribution : PandasDataFrame
-        Mean and median per outcome class of each selected feature.
-        Long format: view, dataset_id, entity, GroupId, GroupLabel, group, mean, median.
+        Mean and median per outcome class of each selected feature, on the logged data and
+        (mean_scaled, median_scaled) on the scaled data.
+        Long format: view, dataset_id, entity, GroupId, EntityId, group, mean, median,
+        mean_scaled, median_scaled.
     variance_explained : PandasDataFrame
         Per dataset and component: explained variance, variables kept, block weight, features.
         Long format: view, dataset_id, entity, component, explained_variance, keep_x,
