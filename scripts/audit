@@ -7,5 +7,29 @@ source "$(dirname "$0")/ensure-uv"
 echo "installing packages"
 uv sync --extra dev
 
+# Accepted advisories. Each one needs a reason and a condition for removing it.
+IGNORES=(
+  # bleach: ReDoS in linkify(parse_email=True). No fixed release. Dev only, via
+  # jupyter -> nbconvert, which does not call linkify.
+  # Review by 2027-03-01; remove once a fixed bleach is released.
+  --ignore-vuln GHSA-g75f-g53v-794x
+
+  # docutils: LaTeX and HTML writer injection from untrusted reStructuredText. Only in
+  # the dev, docs and publishing extras, where we build our own docs. Fixed in 0.23.1,
+  # but Sphinx releases that support python 3.11 require docutils < 0.23.
+  # Review by 2027-03-01; remove once Sphinx on our python allows docutils >= 0.23.1.
+  --ignore-vuln CVE-2026-144963
+  --ignore-vuln CVE-2026-144966
+
+  # orjson: heap corruption in dumps (4406), key hash collisions in loads (4403) and
+  # use of a released memoryview in loads (4405). RUNTIME dependency via prefect, so
+  # this is an accepted risk, not a non-issue. No fixed release; 3.12.0 and 3.13.0
+  # also add PYSEC-2026-4404, so stay on 3.11.9 until there is one.
+  # Review by 2027-01-31; remove once a fixed orjson is released.
+  --ignore-vuln PYSEC-2026-4403
+  --ignore-vuln PYSEC-2026-4405
+  --ignore-vuln PYSEC-2026-4406
+)
+
 echo "==Audit"
-uv run pip-audit
+uv run pip-audit "${IGNORES[@]}"
